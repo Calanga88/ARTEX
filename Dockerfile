@@ -24,7 +24,11 @@ ARG ARTEX_BUILD_VERSION=docker
 # Baixa os módulos primeiro (camada em cache); go.sum garante os checksums
 # de todas as dependências — nada fora do que está travado no repositório entra.
 COPY go.mod go.sum ./
-RUN go mod download
+# O proxy de módulos Go (proxy.golang.org) redireciona para storage.googleapis.com,
+# cuja conectividade a partir de alguns provedores é instável (dial ... i/o timeout).
+# O laço repete o download em falhas transitórias e só falha o build após 5 tentativas.
+RUN for i in 1 2 3 4 5; do go mod download && exit 0; \
+      echo "go mod download retry $i"; sleep 15; done; exit 1
 # Fonte completo do projeto.
 COPY . .
 # Export estático do stage anterior -> ponto de embed (//go:embed webui/dist,
