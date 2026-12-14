@@ -40,18 +40,20 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
 # ── Stage 3: imagem de runtime ───────────────────────────────────────────
 FROM python:3.12-slim-bookworm
 # Ferramentas comuns: ripgrep / curl / vim, mais um conjunto de utilitários de recon.
-# Node vem do NodeSource 20.x (o nodejs do apt no bookworm é 18, e o Playwright exige >=20).
+# Node vem do NodeSource 20.x (o nodejs do apt no bookworm é 18); usado por scripts
+# de skills baseados em Node.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip \
       dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
-# Pré-instala o Playwright MCP e CLI (global); em runtime não faz npx baixando da rede.
-RUN npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
-    && playwright-cli --help \
-    && playwright install --with-deps chromium \
-    && rm -rf /var/lib/apt/lists/*
+# Playwright/Chromium propositalmente NÃO instalados: o navegador (+ libs via
+# `--with-deps`) adiciona ~1,5-2 GB à imagem e é o maior peso do build. Removido
+# para caber em disco reduzido. A automação de navegador embutida fica indisponível;
+# recon via curl/nmap/etc. segue normal. Para reativar, reponha nesta etapa:
+#   RUN npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
+#       && playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # Binário recém-compilado no stage gobuild (nenhum dist/<arch>/artex pré-pronto).
 COPY --from=gobuild /out/artex /app/artex
