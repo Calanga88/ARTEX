@@ -7,9 +7,10 @@
 #   curl -s https://litellm.calanga.dev/v1/models -H "Authorization: Bearer <chave-virtual>"
 
 model_list:
-  # Modelo que esta chave já enxerga no gateway. O mapeamento real
-  # (litellm_params.model + credencial) vive na config do host do gateway.
-  - model_name: deepseek-v4.1-flash
+  # model_name é o id que o cliente envia na CHAMADA (o rótulo visual no ARTEX pode
+  # ser "deepseek-v4.1-flash"). O mapeamento real (litellm_params.model + credencial)
+  # vive na config do host do gateway.
+  - model_name: deepseek-v4.1-flash:cloud
 
   # Exemplos adicionais (ative conforme o que configurar no gateway):
   # - model_name: claude-sonnet

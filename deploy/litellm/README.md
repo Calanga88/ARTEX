@@ -38,7 +38,7 @@ Use a **master key** (do `.env` do gateway) para gerar uma chave virtual para o 
 curl -sS https://litellm.calanga.dev/key/generate \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"models":["deepseek-v4.1-flash"],"max_budget":50,"budget_duration":"30d"}'
+  -d '{"models":["deepseek-v4.1-flash:cloud"],"max_budget":50,"budget_duration":"30d"}'
 # resposta: {"key":"sk-...."}  <- esta é a chave virtual que vai no ARTEX
 ```
 
@@ -57,17 +57,22 @@ O(s) `id` retornado(s) é o que você coloca no campo **model** do perfil do ART
 
 Na UI do ARTEX (*Settings → perfis de LLM*) — a chave fica no banco, nunca no Git:
 
+> **Nome de exibição vs. id da chamada:** o rótulo visual é `deepseek-v4.1-flash`,
+> mas o id enviado na requisição é `deepseek-v4.1-flash:cloud`. No perfil do ARTEX,
+> o campo **Name** é o visual e o campo **Model** é o que vai na chamada.
+
 **Opção recomendada (formato OpenAI):**
 - Formato: `openai`
 - Base URL: `https://litellm.calanga.dev/v1`
 - API key: a **chave virtual** (`sk-...`)
-- Model: `deepseek-v4.1-flash` (o que esta chave enxerga; confira no passo 3)
+- Name (visual): `deepseek-v4.1-flash`
+- Model (na chamada): `deepseek-v4.1-flash:cloud` (confira o id no passo 3)
 
 **Alternativa (formato Anthropic):**
 - Formato: `anthropic`
 - Base URL: `https://litellm.calanga.dev`  (endpoint `/v1/messages`)
 - API key: a **chave virtual**
-- Model: `deepseek-v4.1-flash`
+- Name (visual): `deepseek-v4.1-flash` · Model (na chamada): `deepseek-v4.1-flash:cloud`
 
 > Se preferir configurar por ambiente no deploy Docker do ARTEX, use o `.env` (ignorado):
 > `ARTEX_LLM_PROVIDER=openai`, `ARTEX_LLM_BASE_URL=https://litellm.calanga.dev/v1`,
