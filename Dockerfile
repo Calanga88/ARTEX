@@ -24,9 +24,12 @@ ARG ARTEX_BUILD_VERSION=docker
 # Baixa os módulos primeiro (camada em cache); go.sum garante os checksums
 # de todas as dependências — nada fora do que está travado no repositório entra.
 COPY go.mod go.sum ./
-# O proxy de módulos Go (proxy.golang.org) redireciona para storage.googleapis.com,
-# cuja conectividade a partir de alguns provedores é instável (dial ... i/o timeout).
-# O laço repete o download em falhas transitórias e só falha o build após 5 tentativas.
+# O proxy padrão (proxy.golang.org) serve os zips a partir de storage.googleapis.com,
+# cujos IPs (Google) são inalcançáveis a partir de alguns provedores (dial ... i/o
+# timeout, inclusive em IPv4). Usa-se o mirror goproxy.cn (CDN global, fora do Google),
+# com fallback para o proxy oficial e, por último, acesso direto ao VCS.
+# O laço ainda cobre qualquer intermitência de rede do mirror.
+ENV GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
 RUN for i in 1 2 3 4 5; do go mod download && exit 0; \
       echo "go mod download retry $i"; sleep 15; done; exit 1
 # Fonte completo do projeto.
@@ -51,17 +54,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
-# Pré-instala o Playwright MCP e CLI (global); em runtime não faz npx baixando da rede.
-# NODE_OPTIONS=--dns-result-order=ipv4first: hosts sem rota IPv6 fazem o baixador do
-# Chromium tentar IPv6 e falhar (ENETUNREACH); forçar IPv4 resolve. O laço cobre
-# timeouts transitórios do CDN e falha o build se o Chromium não baixar em 5 tentativas.
+# Pré-instala o Playwright MCP e CLI (global) via npm; em runtime não faz npx baixando.
+# NODE_OPTIONS=--dns-result-order=ipv4first ajuda em hosts sem rota IPv6. O download do
+# Chromium em si é feito depois (ver bloco comentado logo abaixo), para não travar o
+# build na conectividade com o CDN.
 RUN export NODE_OPTIONS=--dns-result-order=ipv4first \
-    && export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=600000 \
     && npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
     && playwright-cli --help \
-    && ( for i in 1 2 3 4 5; do playwright install --with-deps chromium && exit 0; \
-         echo "playwright download retry $i"; sleep 15; done; exit 1 ) \
     && rm -rf /var/lib/apt/lists/*
+# Browser (Chromium) NÃO baixado no build — baixe depois, com o container no ar:
+#   docker compose exec artex sh -lc \
+#     'NODE_OPTIONS=--dns-result-order=ipv4first PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=600000 \
+#      playwright install --with-deps chromium'
+# Para voltar a baixar no build, reative o laço abaixo:
+#   && ( for i in 1 2 3 4 5; do playwright install --with-deps chromium && exit 0; \
+#        echo "playwright download retry $i"; sleep 15; done; exit 1 ) \
 WORKDIR /app
 # Binário recém-compilado no stage gobuild (nenhum dist/<arch>/artex pré-pronto).
 COPY --from=gobuild /out/artex /app/artex
