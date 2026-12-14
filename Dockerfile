@@ -48,9 +48,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 # Pré-instala o Playwright MCP e CLI (global); em runtime não faz npx baixando da rede.
-RUN npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
+# NODE_OPTIONS=--dns-result-order=ipv4first: hosts sem rota IPv6 fazem o baixador do
+# Chromium tentar IPv6 e falhar (ENETUNREACH); forçar IPv4 resolve. O laço cobre
+# timeouts transitórios do CDN e falha o build se o Chromium não baixar em 5 tentativas.
+RUN export NODE_OPTIONS=--dns-result-order=ipv4first \
+    && npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
     && playwright-cli --help \
-    && playwright install --with-deps chromium \
+    && ( for i in 1 2 3 4 5; do playwright install --with-deps chromium && exit 0; \
+         echo "playwright download retry $i"; sleep 15; done; exit 1 ) \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # Binário recém-compilado no stage gobuild (nenhum dist/<arch>/artex pré-pronto).
