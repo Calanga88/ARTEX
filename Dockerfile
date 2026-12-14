@@ -54,31 +54,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
-# Pré-instala o Playwright MCP e CLI (global) via npm; em runtime não faz npx baixando.
-# NODE_OPTIONS=--dns-result-order=ipv4first ajuda em hosts sem rota IPv6. O download do
-# Chromium em si é feito depois (ver bloco comentado logo abaixo), para não travar o
-# build na conectividade com o CDN.
+# Pré-instala o Playwright MCP e CLI (global, via npm) e as libs de SISTEMA do
+# Chromium (via apt — rápido e fora do Google). O BINÁRIO do Chromium NÃO é baixado
+# aqui: o download fica no entrypoint, na 1ª subida, e é persistido no volume pwcache
+# (/root/.cache/ms-playwright). Assim o build não trava no timeout do Google ao buscar
+# o chrome-headless-shell, e um deploy novo ainda sobe com o browser pronto (1x download).
 RUN export NODE_OPTIONS=--dns-result-order=ipv4first \
     && npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
     && playwright-cli --help \
+    && apt-get update \
+    && playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/*
-# Browser (Chromium) NÃO baixado no build — baixe depois, com o container no ar:
-#   docker compose exec artex sh -lc \
-#     'NODE_OPTIONS=--dns-result-order=ipv4first PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=600000 \
-#      playwright install --with-deps chromium'
-# Para voltar a baixar no build, reative o laço abaixo:
-#   && ( for i in 1 2 3 4 5; do playwright install --with-deps chromium && exit 0; \
-#        echo "playwright download retry $i"; sleep 15; done; exit 1 ) \
 WORKDIR /app
 # Binário recém-compilado no stage gobuild (nenhum dist/<arch>/artex pré-pronto).
 COPY --from=gobuild /out/artex /app/artex
 # Script de daemon: relança o processo conforme o código de saída (update de 1 clique)
 # e repassa o SIGTERM para o artex (docker stop só sinaliza o PID 1).
 COPY start.sh /app/start.sh
-RUN chmod +x /app/artex /app/start.sh
+# entrypoint: garante o Chromium (download só na 1ª vez, persistido no volume) e então
+# delega ao start.sh (que mantém o artex no ar e trata os reinícios). Ver entrypoint.sh.
+COPY entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/artex /app/start.sh /app/entrypoint.sh
 COPY skills/ /app/skills/
 # data/ (SQLite + jwt.key) — ponto de persistência.
 VOLUME ["/app/data"]
 EXPOSE 8787 8788
-ENTRYPOINT ["/app/start.sh"]
+ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["-addr", ":8787", "-proxy", ":8788"]
