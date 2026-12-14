@@ -9,7 +9,7 @@
 model_list:
   # Modelo que esta chave já enxerga no gateway. O mapeamento real
   # (litellm_params.model + credencial) vive na config do host do gateway.
-  - model_name: deepseek-v4.1-flash:cloud
+  - model_name: deepseek-v4.1-flash
 
   # Exemplos adicionais (ative conforme o que configurar no gateway):
   # - model_name: claude-sonnet
