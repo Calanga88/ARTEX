@@ -1,0 +1,76 @@
+# Gateway de LLM (LiteLLM) + reverse proxy TLS (Caddy).
+#
+# Roda no HOST DO GATEWAY (IP 37.60.236.241), publicado em https://litellm.calanga.dev.
+# NÃO roda junto do ARTEX — é um host separado, de propósito: assim a chave real do
+# provedor nunca fica na VPS de pentest.
+#
+# Fluxo:
+#   ARTEX  --(https://litellm.calanga.dev, CHAVE VIRTUAL)-->  Caddy --> LiteLLM --(CHAVE REAL)--> Anthropic/OpenAI
+#
+# A chave real (ANTHROPIC_API_KEY/OPENAI_API_KEY) vive SÓ aqui, no .env deste host.
+# O ARTEX recebe apenas uma chave virtual, revogável e com teto de gasto.
+#
+# Subir:   cp .env.example .env  (preencha)  &&  docker compose up -d
+# Pré-req: registro DNS A  litellm.calanga.dev -> 37.60.236.241  e portas 80/443 abertas
+#          (o Caddy emite o certificado Let's Encrypt automaticamente).
+
+services:
+  litellm:
+    # Imagem oficial upstream. Para a mesma garantia de supply-chain do build local
+    # do ARTEX, fixe por digest: image: ghcr.io/berriai/litellm@sha256:<digest>
+    image: ghcr.io/berriai/litellm:main-stable
+    restart: unless-stopped
+    environment:
+      # Chave MESTRA (admin) do LiteLLM — cria/gerencia as chaves virtuais.
+      # NÃO é a chave do provedor; NÃO vai para o ARTEX.
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?defina LITELLM_MASTER_KEY no .env}
+      # Sal usado para cifrar as chaves guardadas no Postgres do LiteLLM.
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?defina LITELLM_SALT_KEY no .env}
+      # Chaves REAIS dos provedores (lidas pelo config.yaml via os.environ/...).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Banco para o gerenciamento de chaves virtuais / orçamentos.
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?defina LITELLM_DB_PASSWORD no .env}@litellm-db:5432/litellm
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    depends_on:
+      litellm-db:
+        condition: service_healthy
+    # Só exposto na rede interna do compose; quem publica para fora é o Caddy (443).
+    expose:
+      - "4000"
+
+  litellm-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?defina LITELLM_DB_PASSWORD no .env}
+      POSTGRES_DB: litellm
+    volumes:
+      - litellm-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  caddy:
+    # Reverse proxy + HTTPS automático para litellm.calanga.dev.
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - litellm
+
+volumes:
+  litellm-pgdata:
+  caddy-data:
+  caddy-config:

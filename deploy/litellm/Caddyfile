@@ -1,0 +1,5 @@
+# Reverse proxy com HTTPS automático (Let's Encrypt) para o gateway LiteLLM.
+# Requer: DNS A  litellm.calanga.dev -> 37.60.236.241  e portas 80/443 abertas no host.
+litellm.calanga.dev {
+	reverse_proxy litellm:4000
+}
