@@ -75,13 +75,14 @@ After installation, open **http://localhost:8787** (first visit go to `/setup` t
 ### Method 2: Docker Compose (manual)
 
 ```bash
-git clone https://github.com/Autumn-27/ARTEX.git
+git clone https://github.com/Calanga88/ARTEX.git
 cd ARTEX
-cp .env.example .env          # fill POSTGRES_PASSWORD, optional ANTHROPIC_API_KEY
-docker compose up -d          # pulls autumn27/artex image + postgres
+cp .env.example .env            # fill POSTGRES_PASSWORD, optional ANTHROPIC_API_KEY
+docker compose build --pull     # builds the artex image locally from source
+docker compose up -d            # starts artex (local build) + postgres
 # → http://localhost:8787
 ```
-The image includes common tools (ripgrep, curl, vim, npm, nmap…). `./skills` and `./data` are mounted for persistence.
+The image is built from this repository's source (no prebuilt application image is pulled); `--pull` only refreshes the official base images. It includes common tools (ripgrep, curl, vim, npm, nmap…). `./skills` and `./data` are mounted for persistence.
 
 ### Remote MCP Configuration
 

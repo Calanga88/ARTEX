@@ -15,7 +15,12 @@ services:
     restart: unless-stopped
 
   artex:
-    image: autumn27/artex:${ARTEX_TAG:-latest}
+    # Constrói a imagem localmente a partir do fonte deste repositório.
+    # Não puxa imagem de aplicação pronta de terceiros.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: artex:${ARTEX_TAG:-local}
     depends_on:
       postgres:
         condition: service_healthy

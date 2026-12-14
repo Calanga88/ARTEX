@@ -45,8 +45,8 @@ install_docker(){
   else
     info "沿用已存在的 .env"
   fi
-  info "拉取镜像并启动…"
-  docker compose pull || true
+  info "本地构建镜像（从源码编译，--pull 仅更新官方基础镜像）并启动…"
+  docker compose build --pull
   docker compose up -d
   ok "启动完成 → http://localhost:8787"
   info "查看日志：docker compose logs -f artex"
