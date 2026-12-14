@@ -52,6 +52,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Chromium tentar IPv6 e falhar (ENETUNREACH); forçar IPv4 resolve. O laço cobre
 # timeouts transitórios do CDN e falha o build se o Chromium não baixar em 5 tentativas.
 RUN export NODE_OPTIONS=--dns-result-order=ipv4first \
+    && export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=600000 \
     && npm install -g @playwright/mcp@latest @playwright/cli@latest playwright@latest \
     && playwright-cli --help \
     && ( for i in 1 2 3 4 5; do playwright install --with-deps chromium && exit 0; \
