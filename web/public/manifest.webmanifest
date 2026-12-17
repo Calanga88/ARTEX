@@ -1,0 +1,17 @@
+{
+  "name": "ARTEX — Autonomous Pentest Console",
+  "short_name": "ARTEX",
+  "description": "LLM-driven autonomous penetration testing console",
+  "id": "/",
+  "start_url": "/function/tasks/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0D10",
+  "theme_color": "#0A0D10",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
