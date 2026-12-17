@@ -1,0 +1,16 @@
+# docker-compose.override.yml.example
+#
+# Ajustes LOCAIS deste host. Copie para docker-compose.override.yml (que é
+# ignorado pelo git) e edite. O Docker Compose lê o override automaticamente
+# junto do docker-compose.yml, então `docker compose up -d` / `./update.sh`
+# aplicam estes valores sem precisar tocar no arquivo versionado — e o
+# `git pull` nunca mais conflita com uma edição local.
+#
+# Uso: expor a UI do ARTEX APENAS na interface da tailnet (Tailscale),
+# somando-se ao bind localhost do compose base (nenhum dos dois é público).
+# Troque o IP abaixo pelo IP tailscale DESTA máquina (ex.: `tailscale ip -4`).
+
+services:
+  artex:
+    ports:
+      - "100.94.9.45:8787:8787"
