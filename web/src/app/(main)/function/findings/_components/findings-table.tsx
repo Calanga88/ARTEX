@@ -88,6 +88,133 @@ export function fmtTime(ts: string) {
 
 const COLUMN_COUNT = 9;
 
+// 展开面板内容:行内编辑 + 证据 + 详细报告。表格展开行与移动端卡片共用同一份渲染。
+function FindingDetails({
+  f,
+  rowKey,
+  reports,
+  edit,
+  onEditChange,
+  saving,
+  onSave,
+}: {
+  f: Finding;
+  rowKey: string;
+  reports: Record<string, FindingReport>;
+  edit: FindingEdit | null;
+  onEditChange: React.Dispatch<React.SetStateAction<FindingEdit | null>>;
+  saving: boolean;
+  onSave: (finding: Finding) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 px-2 py-1">
+      {/* 行内编辑:名称/类别/严重等级,可改并保存(仅独立 finding 行)。 */}
+      {f.finding_id && edit && (
+        <div className="flex flex-wrap items-end gap-3 rounded-md border bg-background px-3 py-2.5">
+          <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+            <Label className="text-xs text-muted-foreground">Vulnerability Name</Label>
+            <Input
+              value={edit.name}
+              onChange={(e) => onEditChange((s) => (s ? { ...s, name: e.target.value } : s))}
+              placeholder="Readable title, fallback to category if empty"
+            />
+          </div>
+          <div className="flex min-w-[10rem] flex-col gap-1">
+            <Label className="text-xs text-muted-foreground">Category</Label>
+            <Input
+              value={edit.vulnclass}
+              onChange={(e) => onEditChange((s) => (s ? { ...s, vulnclass: e.target.value } : s))}
+              placeholder="e.g. SQL Injection"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label className="text-xs text-muted-foreground">Severity Level</Label>
+            <Select
+              value={edit.severity}
+              onValueChange={(v) => onEditChange((s) => (s ? { ...s, severity: v as Severity } : s))}
+            >
+              <SelectTrigger size="sm" className="w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SEVERITIES.map((sv) => (
+                  <SelectItem key={sv} value={sv}>
+                    {statusMeta("severity", sv).label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button size="sm" disabled={saving} onClick={() => onSave(f)}>
+            {saving ? "Saving...…" : "Save"}
+          </Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <ShieldAlertIcon className="size-3.5" />
+        Evidence
+        {f.vulnclass && (
+          <span>
+            · Type:
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.vulnclass}</code>
+          </span>
+        )}
+        {f.param_id && <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.param_id}</code>}
+        {f.assets && f.assets.length > 0 && (
+          <span className="flex flex-wrap items-center gap-1">
+            · Asset:
+            {f.assets.map((a) => (
+              <code key={a.id} className="rounded bg-muted px-1.5 py-0.5 font-mono" title={a.type}>
+                {a.label}
+              </code>
+            ))}
+          </span>
+        )}
+      </div>
+      <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+        {f.evidence}
+      </pre>
+
+      {/* 详细报告(Markdown):展开时按 finding_id 懒加载,免进详情页即可查看。 */}
+      {f.finding_id && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <FileTextIcon className="size-3.5" />
+              Detailed report
+            </span>
+            {reports[rowKey]?.status === "done" && reports[rowKey]?.text.trim() && (
+              <CopyButton
+                text={reports[rowKey]?.text}
+                successMessage="Detailed report copied"
+                variant="ghost"
+                className="h-6 px-2 text-xs"
+              />
+            )}
+          </div>
+          {(() => {
+            const rep = reports[rowKey];
+            if (!rep || rep.status === "loading")
+              return <p className="text-xs text-muted-foreground">Loading...…</p>;
+            if (rep.status === "error")
+              return <p className="text-xs text-muted-foreground">Report load failed.</p>;
+            if (!rep.text.trim())
+              return <p className="text-xs text-muted-foreground">No detailed report.</p>;
+            return (
+              // break-words 会继承到段落/列表,pre 另加
+              // whitespace-pre-wrap 让代码块也换行——否则长代码行/长 URL
+              // 会撑宽 colSpan 单元格,把整张表挤出横向滚动条。
+              <div className="min-w-0 break-words rounded-md border bg-background px-3 py-2 [&_pre]:whitespace-pre-wrap">
+                <Markdown text={rep.text} />
+              </div>
+            );
+          })()}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface FindingsTableProps {
   items: Finding[];
   selectedIds: Set<string>;
@@ -141,7 +268,162 @@ export function FindingsTable({
   }
 
   return (
-    /* 固定列宽保证展开内容不撑开表格；窄屏只在表格内部横向滚动。 */
+    <>
+      {/* 移动端:每条发现一张卡片,点标题展开证据/报告,操作区放在展开里。 */}
+      <div className="flex flex-col gap-3 px-3 py-3 md:hidden">
+        {items.length === 0 ? (
+          <div className="rounded-lg border py-12 text-center text-sm text-muted-foreground">No matching findings.</div>
+        ) : (
+          items.map((f) => {
+            const rowKey = findingRowKey(f);
+            const open = expandedKey === rowKey;
+            const retest = f.finding_id ? activeRetests[f.finding_id] : undefined;
+            return (
+              <div key={rowKey} className="overflow-hidden rounded-lg border bg-card text-card-foreground">
+                <div className="flex items-start gap-2 p-3">
+                  {f.finding_id && (
+                    <Checkbox
+                      checked={selectedIds.has(f.finding_id)}
+                      onCheckedChange={(c) => onToggleSelected(f.finding_id as string, c === true)}
+                      aria-label="Select this vulnerability"
+                      className="mt-1"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 flex-col gap-1.5 text-left"
+                    aria-expanded={open}
+                    onClick={() => onToggleRow(f)}
+                  >
+                    <div className="flex items-center gap-2">
+                      <StatusBadge domain="severity" value={f.severity} dot />
+                      <StatusBadge domain="finding" value={f.status} dot />
+                      <ChevronRightIcon
+                        className={cn("ml-auto size-4 text-muted-foreground transition-transform", open && "rotate-90")}
+                      />
+                    </div>
+                    <span className="truncate font-medium">{f.name || f.vulnclass || "Uncategorized"}</span>
+                    {f.summary && <span className="line-clamp-2 text-xs text-muted-foreground">{f.summary}</span>}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {f.assets?.slice(0, 2).map((a) => (
+                        <code
+                          key={a.id}
+                          className="max-w-[12rem] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]"
+                          title={`${a.type} · ${a.label}`}
+                        >
+                          {a.label}
+                        </code>
+                      ))}
+                      {f.assets && f.assets.length > 2 && (
+                        <span className="text-[11px] text-muted-foreground">+{f.assets.length - 2}</span>
+                      )}
+                      <Badge variant="outline" className="text-[11px]">
+                        Traffic {f.traffic_count ?? 0}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                      <span>{fmtTime(f.ts)}</span>
+                      {f.task_id && <span className="truncate">· {f.task_description}</span>}
+                    </div>
+                  </button>
+                </div>
+                {open && (
+                  <div className="border-t bg-muted/30">
+                    <div className="flex flex-wrap items-center gap-2 p-3">
+                      {f.finding_id ? (
+                        <Select value={f.status} onValueChange={(v) => onStatusChange(f, v as FindingStatus)}>
+                          <SelectTrigger size="sm" className="h-8 w-40">
+                            <StatusBadge domain="finding" value={f.status} dot />
+                          </SelectTrigger>
+                          <SelectContent position="popper" align="start">
+                            {FINDING_STATUSES.map((st) => (
+                              <SelectItem key={st} value={st}>
+                                {statusMeta("finding", st).label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : null}
+                      {f.finding_id && (
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/function/findings/detail?id=${f.finding_id}`}>
+                            Details
+                            <ChevronRightIcon data-icon="inline-end" />
+                          </Link>
+                        </Button>
+                      )}
+                      {retest ? (
+                        <Button asChild size="sm" variant="ghost">
+                          <Link href={`/chat?c=${retest.conversation_id}`} title="View ongoing retest session">
+                            <Spinner data-icon="inline-start" />
+                            Retesting
+                          </Link>
+                        </Button>
+                      ) : null}
+                      {!retest && f.finding_id && !f.inherited ? (
+                        <Button size="sm" variant="ghost" onClick={() => onRetest(f)}>
+                          <RotateCcwIcon data-icon="inline-start" />
+                          Retest
+                        </Button>
+                      ) : null}
+                      {f.finding_id && f.task_id && (
+                        <Button size="sm" variant="ghost" onClick={() => onDeepen(f)}>
+                          <FlaskConicalIcon data-icon="inline-start" />
+                          Explore
+                        </Button>
+                      )}
+                      {f.finding_id && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="ml-auto size-8 text-muted-foreground hover:text-destructive"
+                              aria-label="Delete Vulnerability"
+                            >
+                              <Trash2Icon className="size-4" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Confirm deletion of this vulnerability?</AlertDialogTitle>
+                              <AlertDialogDescription className="break-words">
+                                「
+                                <span className="break-all">
+                                  {f.name || f.vulnclass || f.summary || `#${f.finding_id}`}
+                                </span>
+                                ” will be permanently deleted and removed from findings list, Task Findings tab, and exploration graph. This action cannot be undone.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => onDelete(f)}>Delete</AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
+                    </div>
+                    <div className="px-2 pb-3">
+                      <FindingDetails
+                        f={f}
+                        rowKey={rowKey}
+                        reports={reports}
+                        edit={edit}
+                        onEditChange={onEditChange}
+                        saving={saving}
+                        onSave={onSave}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 桌面端:固定列宽保证展开内容不撑开表格;窄屏只在表格内部横向滚动。 */}
+      <div className="hidden md:block">
     <Table className="min-w-[60rem] table-fixed">
       <TableHeader>
         <TableRow>
@@ -330,111 +612,15 @@ export function FindingsTable({
                   {/* whitespace-normal Override TableCell's default nowrap; otherwise text in the expanded area will wrap
                       Force single line, overflow cell directly. */}
                   <TableCell colSpan={COLUMN_COUNT} className="bg-muted/30 whitespace-normal">
-                    <div className="flex flex-col gap-2 px-2 py-1">
-                      {/* 行内编辑:名称/类别/严重等级,可改并保存(仅独立 finding 行)。 */}
-                      {f.finding_id && edit && (
-                        <div className="flex flex-wrap items-end gap-3 rounded-md border bg-background px-3 py-2.5">
-                          <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
-                            <Label className="text-xs text-muted-foreground">Vulnerability Name</Label>
-                            <Input
-                              value={edit.name}
-                              onChange={(e) => onEditChange((s) => (s ? { ...s, name: e.target.value } : s))}
-                              placeholder="Readable title, fallback to category if empty"
-                            />
-                          </div>
-                          <div className="flex min-w-[10rem] flex-col gap-1">
-                            <Label className="text-xs text-muted-foreground">Category</Label>
-                            <Input
-                              value={edit.vulnclass}
-                              onChange={(e) => onEditChange((s) => (s ? { ...s, vulnclass: e.target.value } : s))}
-                              placeholder="e.g. SQL Injection"
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <Label className="text-xs text-muted-foreground">Severity Level</Label>
-                            <Select
-                              value={edit.severity}
-                              onValueChange={(v) => onEditChange((s) => (s ? { ...s, severity: v as Severity } : s))}
-                            >
-                              <SelectTrigger size="sm" className="w-28">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {SEVERITIES.map((sv) => (
-                                  <SelectItem key={sv} value={sv}>
-                                    {statusMeta("severity", sv).label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <Button size="sm" disabled={saving} onClick={() => onSave(f)}>
-                            {saving ? "Saving...…" : "Save"}
-                          </Button>
-                        </div>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <ShieldAlertIcon className="size-3.5" />
-                        Evidence
-                        {f.vulnclass && (
-                          <span>
-                            · Type:
-                            <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.vulnclass}</code>
-                          </span>
-                        )}
-                        {f.param_id && <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.param_id}</code>}
-                        {f.assets && f.assets.length > 0 && (
-                          <span className="flex flex-wrap items-center gap-1">
-                            · Asset:
-                            {f.assets.map((a) => (
-                              <code key={a.id} className="rounded bg-muted px-1.5 py-0.5 font-mono" title={a.type}>
-                                {a.label}
-                              </code>
-                            ))}
-                          </span>
-                        )}
-                      </div>
-                      <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-                        {f.evidence}
-                      </pre>
-
-                      {/* 详细报告(Markdown):展开时按 finding_id 懒加载,免进详情页即可查看。 */}
-                      {f.finding_id && (
-                        <div className="flex flex-col gap-1.5">
-                          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-2">
-                              <FileTextIcon className="size-3.5" />
-                              Detailed report
-                            </span>
-                            {reports[rowKey]?.status === "done" && reports[rowKey]?.text.trim() && (
-                              <CopyButton
-                                text={reports[rowKey]?.text}
-                                successMessage="Detailed report copied"
-                                variant="ghost"
-                                className="h-6 px-2 text-xs"
-                              />
-                            )}
-                          </div>
-                          {(() => {
-                            const rep = reports[rowKey];
-                            if (!rep || rep.status === "loading")
-                              return <p className="text-xs text-muted-foreground">Loading...…</p>;
-                            if (rep.status === "error")
-                              return <p className="text-xs text-muted-foreground">Report load failed.</p>;
-                            if (!rep.text.trim())
-                              return <p className="text-xs text-muted-foreground">No detailed report.</p>;
-                            return (
-                              // break-words 会继承到段落/列表,pre 另加
-                              // whitespace-pre-wrap 让代码块也换行——否则长代码行/长 URL
-                              // 会撑宽 colSpan 单元格,把整张表挤出横向滚动条。
-                              <div className="min-w-0 break-words rounded-md border bg-background px-3 py-2 [&_pre]:whitespace-pre-wrap">
-                                <Markdown text={rep.text} />
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      )}
-                    </div>
+                    <FindingDetails
+                      f={f}
+                      rowKey={rowKey}
+                      reports={reports}
+                      edit={edit}
+                      onEditChange={onEditChange}
+                      saving={saving}
+                      onSave={onSave}
+                    />
                   </TableCell>
                 </TableRow>
               )}
@@ -450,5 +636,7 @@ export function FindingsTable({
         )}
       </TableBody>
     </Table>
+      </div>
+    </>
   );
 }
