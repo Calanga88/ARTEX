@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 
 import { BugIcon, MoreHorizontalIcon, PlusIcon, ShieldCheckIcon, TargetIcon } from "lucide-react";
 
-import { useSidebar } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +17,7 @@ import { cn } from "@/lib/utils";
 //
 // Destinations mirror the console's real information architecture:
 //   Tarefas (tasks) · Discover (findings) · [+] new task · Approvals (block
-//   approval) · Mais (opens the full sidebar drawer).
+//   approval) · Mais (/more — full navigation index for the rest of the console).
 
 interface TabDef {
   href: string;
@@ -55,7 +54,6 @@ const APPROVALS_HREF = "/system/intercept/approvals";
 
 export function MobileNav() {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
   const [pending, setPending] = React.useState(0);
   const p = norm(pathname);
 
@@ -79,6 +77,7 @@ export function MobileNav() {
   }, []);
 
   const approvalsActive = p.startsWith("/system/intercept/approvals");
+  const moreActive = p === "/more";
 
   return (
     <nav
@@ -139,15 +138,17 @@ export function MobileNav() {
         Approvals
       </Link>
 
-      <button
-        type="button"
-        onClick={() => setOpenMobile(true)}
-        aria-label="Mais"
-        className="flex flex-1 flex-col items-center gap-0.5 py-1 text-[10.5px] font-medium text-muted-foreground"
+      <Link
+        href="/more"
+        aria-current={moreActive ? "page" : undefined}
+        className={cn(
+          "flex flex-1 flex-col items-center gap-0.5 py-1 text-[10.5px] font-medium transition-colors",
+          moreActive ? "text-primary" : "text-muted-foreground",
+        )}
       >
-        <MoreHorizontalIcon className="size-[22px]" strokeWidth={1.8} />
+        <MoreHorizontalIcon className="size-[22px]" strokeWidth={moreActive ? 2.1 : 1.8} />
         Mais
-      </button>
+      </Link>
     </nav>
   );
 }
