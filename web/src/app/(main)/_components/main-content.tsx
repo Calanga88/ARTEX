@@ -54,6 +54,10 @@ export function MainContent({ children }: { children: ReactNode }) {
       <header
         className={cn(
           "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
+          // Standalone PWA com viewport-fit=cover: afasta a barra da Dynamic Island / notch.
+          // box-content mantém a barra em 48px e soma o inset acima. Em navegador/desktop
+          // o inset é 0, então não muda nada.
+          "box-content pt-[env(safe-area-inset-top)]",
           "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-50 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/50 [html[data-navbar-style=sticky]_&]:backdrop-blur-md",
         )}
       >
