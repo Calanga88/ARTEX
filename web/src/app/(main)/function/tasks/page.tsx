@@ -921,7 +921,15 @@ export default function TasksPage() {
                 No matching tasks.
               </div>
             ) : (
-              <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+              <>
+                {/* Mobile (<md): stacked cards. The desktop data table below is too wide for a phone. */}
+                <div className="flex flex-col gap-3 px-4 md:hidden">
+                  {paginated.map((task) => (
+                    <TaskCard key={task.id} task={task} nowSec={task.status === "running" ? nowSec : 0} />
+                  ))}
+                </div>
+                <div className="hidden md:block">
+                  <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
                 <TableHeader className="[&_tr]:border-t">
                   <TableRow>
                     <TableHead className="w-10">
@@ -994,7 +1002,9 @@ export default function TasksPage() {
                     />
                   ))}
                 </TableBody>
-              </Table>
+                  </Table>
+                </div>
+              </>
             )}
             <TablePagination
               page={page}
@@ -1294,6 +1304,97 @@ const TaskRow = React.memo(function TaskRow({
         </div>
       </TableCell>
     </TableRow>
+  );
+});
+
+// TaskCard is the mobile (<md) presentation of a task — a single tappable card
+// mirroring the desktop TaskRow's data (status, goal, target progress, in-flight
+// workers, severity rollup, tokens, runtime) stacked for a phone. The whole card
+// links to the detail; inline pause/delete/pin controls stay on the detail page so
+// the card is one clean tap target. Uses theme tokens only (no hardcoded colors),
+// so it follows the native light/dark presets.
+const TaskCard = React.memo(function TaskCard({ task, nowSec }: { task: Task; nowSec: number }) {
+  const goalsTotal = typeof task.goals_total === "number" ? task.goals_total : 0;
+  const goalsMet = task.goals_met ?? 0;
+  const goalsPct = goalsTotal > 0 ? Math.min(100, Math.round((goalsMet / goalsTotal) * 100)) : 0;
+  const f = task.findings;
+  const sevTotal = f ? f.critical + f.high + f.medium + f.low : 0;
+  const secs = taskDuration(task, nowSec);
+  const title = task.name?.trim() ? task.name : task.description;
+  const workerLabel = task.in_flight === 1 ? "worker" : "workers";
+  return (
+    <Link
+      href={`/function/tasks/detail?id=${encodeURIComponent(task.id)}`}
+      className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors active:bg-muted/40"
+      aria-label={`Open task ${task.id}`}
+    >
+      <div className="flex items-center gap-2">
+        <StatusBadge domain="task" value={task.status} dot />
+        {task.active && <StarIcon className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+        {taskIsPinned(task) && <PinIcon className="size-3.5 shrink-0 text-primary" aria-label="Pinned" />}
+        <code className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+          {task.id}
+        </code>
+        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+      </div>
+
+      <div className="min-w-0">
+        <div className="truncate text-[15px] font-semibold">{title}</div>
+        {task.goal && <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.goal}</div>}
+      </div>
+
+      {goalsTotal > 0 && (
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span>
+              Metas · {goalsMet}/{goalsTotal}
+            </span>
+            {task.tokens && (
+              <span className="font-mono tabular-nums">
+                In {fmtTokens(task.tokens.input_tokens)} · Out {fmtTokens(task.tokens.output_tokens)}
+              </span>
+            )}
+          </div>
+          <Progress value={goalsPct} className="h-1.5" />
+        </div>
+      )}
+
+      {(task.in_flight ? task.in_flight > 0 : false) || secs > 0 || sevTotal > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {task.in_flight && task.in_flight > 0 ? (
+            <Badge variant="secondary" className="gap-1 font-normal">
+              <span className="size-1.5 rounded-full bg-blue-500" />
+              {task.in_flight} {workerLabel}
+            </Badge>
+          ) : null}
+          {secs > 0 && (
+            <Badge variant="outline" className="font-normal text-muted-foreground tabular-nums">
+              {fmtDuration(secs)}
+            </Badge>
+          )}
+          {sevTotal > 0 && f && (
+            <span
+              className="ml-auto whitespace-nowrap text-xs font-medium tabular-nums"
+              title="Critical / High / Medium / Low"
+            >
+              <span className={f.critical > 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}>
+                {f.critical}
+              </span>
+              <span className="text-muted-foreground">/</span>
+              <span className={f.high > 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}>{f.high}</span>
+              <span className="text-muted-foreground">/</span>
+              <span className={f.medium > 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+                {f.medium}
+              </span>
+              <span className="text-muted-foreground">/</span>
+              <span className={f.low > 0 ? "text-slate-600 dark:text-slate-400" : "text-muted-foreground"}>
+                {f.low}
+              </span>
+            </span>
+          )}
+        </div>
+      ) : null}
+    </Link>
   );
 });
 

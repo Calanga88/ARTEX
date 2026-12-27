@@ -240,6 +240,24 @@ const roleMeta = {
   system: { label: "System Auditing", icon: HistoryIcon },
 } as const;
 
+type SessionRole = keyof typeof roleMeta;
+
+// Per-role accent colors (concept v2): the main agent uses the theme's own accent
+// (text-primary / bg-primary) so it tracks the active preset; planner/worker/system
+// use stable hues that read in both light and dark. text- for group icons, bg- for dots.
+const roleAccentText: Record<SessionRole, string> = {
+  mainagent: "text-primary",
+  planner: "text-violet-500",
+  worker: "text-blue-500",
+  system: "text-muted-foreground",
+};
+const roleAccentDot: Record<SessionRole, string> = {
+  mainagent: "bg-primary",
+  planner: "bg-violet-500",
+  worker: "bg-blue-500",
+  system: "bg-muted-foreground",
+};
+
 // The main-agent session is the interactive entry point of this tab and has no
 // dedicated backend "sessions" endpoint — it is a fixed UI affordance whose
 // transcript is the main-agent activity stream (worker="mainagent") for the task.
@@ -1590,8 +1608,12 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                 <span className="shrink-0">Session List</span>
                 {!listOpen && (
                   <>
+                    <span
+                      className={cn("size-2 shrink-0 rounded-full lg:hidden", roleAccentDot[active.role])}
+                      aria-hidden
+                    />
                     <span className="min-w-0 truncate text-foreground lg:hidden" title={activeDisplayTitle}>
-                      · {activeDisplayTitle}
+                      {activeDisplayTitle}
                     </span>
                     {hiddenUnread > 0 && (
                       <span className="inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-blue-500/15 px-1 text-[10px] font-medium tabular-nums text-blue-600 lg:hidden dark:text-blue-400">
@@ -1660,7 +1682,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                 return (
                   <div key={role} className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground">
-                      <Meta.icon className="size-3.5" />
+                      <Meta.icon className={cn("size-3.5", roleAccentText[role])} />
                       {Meta.label}
                       {role === "mainagent" && (
                         <button
